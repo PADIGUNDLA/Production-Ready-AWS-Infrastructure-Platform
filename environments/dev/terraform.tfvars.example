@@ -1,0 +1,10 @@
+aws_region   = "ap-south-1"
+aws_profile  = ""
+project_name = "aws-platform-dev"
+
+alert_email     = ""
+certificate_arn = ""
+
+enable_route53      = false
+route53_zone_id     = ""
+route53_record_name = ""

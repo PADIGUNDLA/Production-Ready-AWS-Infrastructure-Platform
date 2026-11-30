@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b1220">
+    <meta name="description" content="A sample service running on a private AWS application tier.">
+    <title>@PROJECT_NAME@ · Platform status</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: #0b1220;
+        color: #e6edf6;
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+        -webkit-font-smoothing: antialiased;
+        --muted: #91a0b7;
+        --line: rgba(157, 180, 211, .17);
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        min-width: 320px;
+        min-height: 100vh;
+        margin: 0;
+        background:
+          radial-gradient(ellipse at 78% 12%, rgba(24, 112, 180, .2), transparent 36rem),
+          radial-gradient(ellipse at 8% 85%, rgba(28, 78, 114, .15), transparent 32rem),
+          #0b1220;
+      }
+
+      .shell { width: min(100% - 48px, 1040px); margin: 0 auto; }
+
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 88px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .brand { display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 650; letter-spacing: .01em; }
+      .brand-mark {
+        display: grid;
+        width: 34px;
+        height: 34px;
+        place-items: center;
+        border: 1px solid rgba(90, 190, 255, .38);
+        border-radius: 10px;
+        background: rgba(41, 143, 205, .14);
+        color: #7dd3fc;
+      }
+
+      .region { color: var(--muted); font-size: 12px; letter-spacing: .04em; }
+
+      main { padding: clamp(64px, 12vh, 124px) 0 72px; }
+      .eyebrow { display: flex; align-items: center; gap: 9px; color: #8db4d8; font-size: 12px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+      .pulse { width: 7px; height: 7px; border-radius: 50%; background: #4adea2; box-shadow: 0 0 14px rgba(74, 222, 162, .7); }
+
+      h1 { max-width: 760px; margin: 22px 0 18px; font-size: clamp(38px, 7vw, 68px); font-weight: 620; letter-spacing: -.055em; line-height: 1.04; }
+      h1 span { color: #77c9f5; }
+      .intro { max-width: 590px; margin: 0; color: #a8b6c9; font-size: clamp(16px, 2vw, 18px); line-height: 1.75; }
+
+      .panel {
+        display: grid;
+        grid-template-columns: 1.2fr 1fr 1fr;
+        gap: 1px;
+        margin-top: 58px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--line);
+      }
+
+      .detail { min-height: 126px; padding: 24px; background: rgba(14, 24, 40, .9); }
+      .detail-label { display: block; margin-bottom: 14px; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; }
+      .detail-value { overflow-wrap: anywhere; color: #e6edf6; font-size: 15px; font-weight: 560; }
+      .state { display: inline-flex; align-items: center; gap: 8px; color: #a7f3d0; }
+      .state::before { width: 7px; height: 7px; border-radius: 50%; background: #4adea2; content: ""; }
+
+      footer { display: flex; justify-content: space-between; gap: 20px; padding: 22px 0 30px; border-top: 1px solid var(--line); color: #71819a; font-size: 12px; line-height: 1.6; }
+
+      @media (max-width: 640px) {
+        .shell { width: min(100% - 36px, 1040px); }
+        header { min-height: 72px; }
+        .region { max-width: 120px; text-align: right; }
+        .panel { grid-template-columns: 1fr; margin-top: 40px; }
+        .detail { min-height: 0; padding: 19px 20px; }
+        .detail-label { margin-bottom: 9px; }
+        footer { flex-direction: column; gap: 6px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <header>
+        <div class="brand"><span class="brand-mark" aria-hidden="true">✳</span><span>Infrastructure Platform</span></div>
+        <span class="region">AWS · Private application tier</span>
+      </header>
+
+      <main>
+        <div class="eyebrow"><span class="pulse" aria-hidden="true"></span> Service is responding</div>
+        <h1>Welcome to <span>@PROJECT_NAME@</span></h1>
+        <p class="intro">This sample application is served by Nginx on an Amazon Linux instance in a private subnet, with traffic routed through the platform load balancer.</p>
+
+        <section class="panel" aria-label="Runtime details">
+          <div class="detail">
+            <span class="detail-label">Environment</span>
+            <span class="detail-value">@ENVIRONMENT@</span>
+          </div>
+          <div class="detail">
+            <span class="detail-label">Instance</span>
+            <span class="detail-value">@INSTANCE_ID@</span>
+          </div>
+          <div class="detail">
+            <span class="detail-label">Web server</span>
+            <span class="detail-value state">Nginx</span>
+          </div>
+        </section>
+      </main>
+
+      <footer>
+        <span>Production-Ready AWS Infrastructure Platform</span>
+        <span>Served from a private EC2 instance</span>
+      </footer>
+    </div>
+  </body>
+</html>
