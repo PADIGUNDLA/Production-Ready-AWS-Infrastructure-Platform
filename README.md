@@ -2,7 +2,23 @@
 
 Reusable Terraform for a three-tier AWS platform: a public Application Load Balancer, private Auto Scaling application instances, and an isolated PostgreSQL database. The repository includes separate development and production configurations, CI validation, operational scripts, and deployment guidance.
 
-> **Deployment safety:** This repository has not been deployed to AWS. Terraform workflows validate code only. No AWS resources are created by CI, and the deployment helper produces a plan but never applies it. Review the plan, account, region, and cost, then obtain explicit approval before applying anything.
+> **Deployment status:** This repository has not been deployed to AWS. CI validates code only; it has no AWS credentials or deployment steps. The deployment helper stops after creating a saved plan and never applies or destroys resources. A successful Terraform validation does not verify AWS account permissions, service quotas, regional capacity, resource conflicts, live costs, or runtime health. Complete the checks in [docs/deployment-guide.md](docs/deployment-guide.md) before requesting deployment approval.
+
+## Readiness status
+
+The repository is prepared for a reviewed deployment plan, but deployment readiness has **not** been fully verified. No AWS identity check, remote-backend initialization, plan, apply, or deployment was run for this review.
+
+| Check | Result in this review |
+| --- | --- |
+| `terraform fmt -check -recursive .` | Passed |
+| `terraform validate` for dev and prod | Passed using the existing local Terraform initialization |
+| `terraform init -backend=false` | Could not refresh provider metadata because this environment cannot reach `registry.terraform.io` |
+| `tests/test_infrastructure.py` | Not run; Python 3 is not installed in this environment |
+| TFLint and Checkov | Not run; neither tool is installed |
+| GitHub Actions | Not run during this local review; it runs on pull requests and pushes to `main` |
+| AWS preflight and saved plan | Not run; they require account-specific configuration and AWS access |
+
+Run the full local validation script from Bash after installing Python 3, Terraform, and the optional static-analysis tools. A passing local or CI validation is a code check, not approval to deploy. CI runs on a push to `main`, but contains no `apply`, `destroy`, or AWS authentication step.
 
 ## Architecture
 
@@ -78,7 +94,8 @@ Every Terraform module has `main.tf`, `variables.tf`, `outputs.tf`, and a provid
 - [x] Phase 1: Local environment inspection and isolated repository initialization.
 - [x] Phases 2-9: Terraform foundation, networking, security, compute, ALB, RDS, monitoring, and optional DNS.
 - [x] Phase 10: GitHub Actions validation without AWS credentials or deployment.
-- [x] Phase 11: Documentation, architecture diagram, and local validation.
+- [x] Phase 11: Documentation and architecture diagram.
+- [ ] Phase 11 local validation: Terraform formatting and validation passed in this review; the Python invariant suite, refreshed provider initialization, TFLint, and Checkov remain unverified in this environment.
 - [ ] Phase 12: AWS identity/resource inspection, account-specific cost review, and saved plan. This remains gated on explicit approval; no AWS calls or plan have been made.
 
 ## Prerequisites
