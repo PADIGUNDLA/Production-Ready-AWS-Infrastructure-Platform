@@ -12,10 +12,10 @@ The repository is prepared for a reviewed deployment plan, but deployment readin
 | --- | --- |
 | `terraform fmt -check -recursive .` | Passed |
 | `terraform validate` for dev and prod | Passed using the existing local Terraform initialization |
-| `terraform init -backend=false` | Could not refresh provider metadata because this environment cannot reach `registry.terraform.io` |
-| `tests/test_infrastructure.py` | Not run; Python 3 is not installed in this environment |
-| TFLint and Checkov | Not run; neither tool is installed |
-| GitHub Actions | Not run during this local review; it runs on pull requests and pushes to `main` |
+| `terraform init -backend=false` | Local refresh blocked because this environment cannot reach `registry.terraform.io`; passed in GitHub Actions |
+| `tests/test_infrastructure.py` | Not run locally because Python 3 is unavailable; passed in GitHub Actions |
+| TFLint and Checkov | Not installed locally; both passed in GitHub Actions |
+| GitHub Actions | Passed for [commit `f28eeee`](https://github.com/PADIGUNDLA/Production-Ready-AWS-Infrastructure-Platform/commit/f28eeee680c927c87d67096a6d196d6ab03d23f8), for both dev and prod |
 | AWS preflight and saved plan | Not run; they require account-specific configuration and AWS access |
 
 Run the full local validation script from Bash after installing Python 3, Terraform, and the optional static-analysis tools. A passing local or CI validation is a code check, not approval to deploy. CI runs on a push to `main`, but contains no `apply`, `destroy`, or AWS authentication step.
@@ -95,7 +95,7 @@ Every Terraform module has `main.tf`, `variables.tf`, `outputs.tf`, and a provid
 - [x] Phases 2-9: Terraform foundation, networking, security, compute, ALB, RDS, monitoring, and optional DNS.
 - [x] Phase 10: GitHub Actions validation without AWS credentials or deployment.
 - [x] Phase 11: Documentation and architecture diagram.
-- [ ] Phase 11 local validation: Terraform formatting and validation passed in this review; the Python invariant suite, refreshed provider initialization, TFLint, and Checkov remain unverified in this environment.
+- [x] Phase 11 validation: Local Terraform formatting and validation passed; the full GitHub Actions checks, including Python invariants, fresh provider initialization, TFLint, and Checkov, passed for dev and prod.
 - [ ] Phase 12: AWS identity/resource inspection, account-specific cost review, and saved plan. This remains gated on explicit approval; no AWS calls or plan have been made.
 
 ## Prerequisites
