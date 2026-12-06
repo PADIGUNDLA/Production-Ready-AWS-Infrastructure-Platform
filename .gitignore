@@ -1,4 +1,7 @@
 .terraform/
+.go-cache/
+app/coverage.out
+ci/jenkins/secrets/
 *.tfstate
 *.tfstate.*
 *.tfplan

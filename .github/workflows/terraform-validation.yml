@@ -2,11 +2,9 @@ name: Terraform validation
 
 on:
   pull_request:
-    paths:
-      - "**/*.tf"
-      - "**/*.tfvars.example"
-      - ".tflint.hcl"
-      - ".github/workflows/terraform-validation.yml"
+    paths-ignore:
+      - "README.md"
+      - "docs/**"
   push:
     branches:
       - main

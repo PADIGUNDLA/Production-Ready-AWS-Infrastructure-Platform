@@ -1,0 +1,430 @@
+---
+- name: Prepare Kubernetes nodes
+  hosts: role_control_plane:role_worker
+  become: true
+  tasks:
+    - name: Add Kubernetes repository signing key
+      ansible.builtin.rpm_key:
+        state: present
+        key: "https://pkgs.k8s.io/core:/stable:/{{ kubernetes_minor_version }}/rpm/repodata/repomd.xml.key"
+
+    - name: Configure Kubernetes RPM repository
+      ansible.builtin.yum_repository:
+        name: kubernetes
+        description: "Kubernetes {{ kubernetes_minor_version }} packages"
+        baseurl: "https://pkgs.k8s.io/core:/stable:/{{ kubernetes_minor_version }}/rpm/"
+        enabled: true
+        gpgcheck: true
+        gpgkey: "https://pkgs.k8s.io/core:/stable:/{{ kubernetes_minor_version }}/rpm/repodata/repomd.xml.key"
+        repo_gpgcheck: true
+
+    - name: Install Kubernetes and container runtime packages
+      ansible.builtin.dnf:
+        name:
+          - containerd
+          - kubelet
+          - kubeadm
+          - kubectl
+          - socat
+          - conntrack-tools
+          - iptables
+          - ethtool
+          - curl
+        state: present
+
+    - name: Load required kernel modules
+      ansible.builtin.command: modprobe {{ item }}
+      loop: [overlay, br_netfilter]
+      changed_when: false
+
+    - name: Persist Kubernetes networking modules
+      ansible.builtin.copy:
+        dest: /etc/modules-load.d/k8s.conf
+        mode: "0644"
+        content: "overlay\nbr_netfilter\n"
+
+    - name: Configure Kubernetes networking sysctls
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/99-kubernetes-cri.conf
+        mode: "0644"
+        content: |
+          net.bridge.bridge-nf-call-iptables = 1
+          net.bridge.bridge-nf-call-ip6tables = 1
+          net.ipv4.ip_forward = 1
+
+    - name: Apply sysctls
+      ansible.builtin.command: sysctl --system
+      changed_when: false
+
+    - name: Generate containerd defaults
+      ansible.builtin.command: containerd config default
+      register: containerd_default
+      changed_when: false
+
+    - name: Configure containerd to use systemd cgroups
+      ansible.builtin.copy:
+        dest: /etc/containerd/config.toml
+        mode: "0644"
+        content: "{{ containerd_default.stdout | regex_replace('SystemdCgroup = false', 'SystemdCgroup = true') }}"
+      notify: Restart containerd
+
+    - name: Enable and start containerd and kubelet
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+      loop: [containerd, kubelet]
+  handlers:
+    - name: Restart containerd
+      ansible.builtin.systemd:
+        name: containerd
+        state: restarted
+
+- name: Initialize Kubernetes control plane
+  hosts: role_control_plane
+  become: true
+  tasks:
+    - name: Read installed kubeadm version
+      ansible.builtin.command: kubeadm version -o short
+      register: kubeadm_version
+      changed_when: false
+
+    - name: Initialize single control plane
+      ansible.builtin.command: >-
+        kubeadm init --kubernetes-version {{ kubeadm_version.stdout }}
+        --apiserver-advertise-address {{ ansible_default_ipv4.address }}
+        --pod-network-cidr=10.244.0.0/16
+        --cri-socket=unix:///run/containerd/containerd.sock
+      args:
+        creates: /etc/kubernetes/admin.conf
+
+    - name: Install Flannel pod networking
+      ansible.builtin.command: >-
+        kubectl --kubeconfig=/etc/kubernetes/admin.conf apply -f
+        https://github.com/flannel-io/flannel/releases/download/v0.27.4/kube-flannel.yml
+      register: flannel_apply
+      changed_when: "'created' in flannel_apply.stdout"
+
+    - name: Create application namespace
+      ansible.builtin.command: kubectl --kubeconfig=/etc/kubernetes/admin.conf create namespace devops-demo --dry-run=client -o yaml
+      register: namespace_manifest
+      changed_when: false
+
+    - name: Apply application namespace
+      ansible.builtin.command: kubectl --kubeconfig=/etc/kubernetes/admin.conf apply -f -
+      args:
+        stdin: "{{ namespace_manifest.stdout }}"
+      changed_when: false
+
+    - name: Create the Jenkins deployer identity and namespace role binding
+      ansible.builtin.shell: |
+        set -o pipefail
+        kubectl --kubeconfig=/etc/kubernetes/admin.conf -n devops-demo create serviceaccount jenkins-deployer --dry-run=client -o yaml | kubectl --kubeconfig=/etc/kubernetes/admin.conf apply -f -
+        kubectl --kubeconfig=/etc/kubernetes/admin.conf -n devops-demo create rolebinding jenkins-deployer --clusterrole=admin --serviceaccount=devops-demo:jenkins-deployer --dry-run=client -o yaml | kubectl --kubeconfig=/etc/kubernetes/admin.conf apply -f -
+      args:
+        executable: /bin/bash
+      changed_when: false
+
+    - name: Create namespace-scoped Jenkins token
+      ansible.builtin.command: kubectl --kubeconfig=/etc/kubernetes/admin.conf -n devops-demo create token jenkins-deployer --duration=8760h
+      register: jenkins_token
+      changed_when: false
+
+    - name: Read Kubernetes cluster CA
+      ansible.builtin.slurp:
+        src: /etc/kubernetes/pki/ca.crt
+      register: cluster_ca
+
+    - name: Build Jenkins kubeconfig
+      ansible.builtin.set_fact:
+        jenkins_kubeconfig: |
+          apiVersion: v1
+          kind: Config
+          clusters:
+          - name: demo
+            cluster:
+              certificate-authority-data: {{ cluster_ca.content }}
+              server: https://{{ ansible_default_ipv4.address }}:6443
+          users:
+          - name: jenkins
+            user:
+              token: {{ jenkins_token.stdout }}
+          contexts:
+          - name: jenkins
+            context:
+              cluster: demo
+              user: jenkins
+              namespace: devops-demo
+          current-context: jenkins
+
+    - name: Create worker join command
+      ansible.builtin.command: kubeadm token create --print-join-command
+      register: kubeadm_join
+      changed_when: false
+
+- name: Join worker nodes to the Kubernetes cluster
+  hosts: role_worker
+  become: true
+  tasks:
+    - name: Check whether worker is already joined
+      ansible.builtin.stat:
+        path: /etc/kubernetes/kubelet.conf
+      register: kubelet_config
+
+    - name: Join worker to the control plane
+      ansible.builtin.command: "{{ hostvars[groups['role_control_plane'][0]].kubeadm_join.stdout }} --cri-socket=unix:///run/containerd/containerd.sock"
+      when: not kubelet_config.stat.exists
+
+- name: Install observability and Gateway API components
+  hosts: role_control_plane
+  become: true
+  tasks:
+    - name: Create the cluster manifest directory
+      ansible.builtin.file:
+        path: /opt/cloud-native/kubernetes
+        state: directory
+        mode: "0755"
+
+    - name: Render observability manifests on the control plane
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../cloud-native/kubernetes/observability.yaml.j2"
+        dest: /opt/cloud-native/kubernetes/observability.yaml
+        mode: "0644"
+
+    - name: Copy Gateway API manifest to the control plane
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../cloud-native/kubernetes/gateway.yaml"
+        dest: /opt/cloud-native/kubernetes/gateway.yaml
+        mode: "0644"
+
+    - name: Install Gateway API standard CRDs
+      ansible.builtin.command: >-
+        kubectl --kubeconfig=/etc/kubernetes/admin.conf apply -f
+        https://github.com/kubernetes-sigs/gateway-api/releases/download/{{ gateway_api_version }}/standard-install.yaml
+      register: gateway_crds
+      changed_when: "'created' in gateway_crds.stdout"
+
+    - name: Install NGINX Gateway Fabric on private NodePort
+      ansible.builtin.command: >-
+        helm upgrade --install ngf oci://ghcr.io/nginxinc/charts/nginx-gateway-fabric
+        --version {{ nginx_gateway_fabric_version }} --namespace nginx-gateway --create-namespace
+        --set service.type=NodePort --wait --timeout 10m
+
+    - name: Install pinned local-path storage provisioner
+      ansible.builtin.command: >-
+        kubectl --kubeconfig=/etc/kubernetes/admin.conf apply -f
+        https://raw.githubusercontent.com/rancher/local-path-provisioner/{{ local_path_provisioner_version }}/deploy/local-path-storage.yaml
+
+    - name: Mark local-path as the default storage class
+      ansible.builtin.command: >-
+        kubectl --kubeconfig=/etc/kubernetes/admin.conf patch storageclass local-path
+        --type=merge -p '{"metadata":{"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}'
+      register: storage_class_patch
+      changed_when: "'patched' in storage_class_patch.stdout"
+
+    - name: Require Grafana bootstrap password
+      ansible.builtin.assert:
+        that: ["grafana_admin_password | length >= 24"]
+        fail_msg: Set GRAFANA_ADMIN_PASSWORD to at least 24 random characters.
+      no_log: true
+
+    - name: Install kube-prometheus-stack
+      ansible.builtin.command: >-
+        helm upgrade --install prometheus oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack
+        --version {{ prometheus_stack_version }} --namespace observability --create-namespace
+        --set-string grafana.adminPassword={{ grafana_admin_password | quote }}
+        --set grafana.persistence.enabled=false --wait --timeout 15m
+      no_log: true
+
+    - name: Install Elasticsearch, Kibana, Fluent Bit, Jaeger and OpenTelemetry Collector
+      ansible.builtin.command: kubectl --kubeconfig=/etc/kubernetes/admin.conf apply -f /opt/cloud-native/kubernetes/observability.yaml
+
+    - name: Apply NGINX Gateway and HTTP listener
+      ansible.builtin.command: kubectl --kubeconfig=/etc/kubernetes/admin.conf apply -f /opt/cloud-native/kubernetes/gateway.yaml
+
+- name: Install Jenkins controller
+  hosts: role_jenkins
+  become: true
+  tasks:
+    - name: Require a long random bootstrap password
+      ansible.builtin.assert:
+        that: ["jenkins_admin_password | length >= 24"]
+        fail_msg: Set JENKINS_ADMIN_PASSWORD to at least 24 random characters.
+      no_log: true
+
+    - name: Require Docker Hub username
+      ansible.builtin.assert:
+        that: ["dockerhub_username | length > 0"]
+        fail_msg: Set DOCKERHUB_USERNAME in the Ansible controller environment.
+
+    - name: Install Java, Docker and Git
+      ansible.builtin.dnf:
+        name: [java-21-amazon-corretto, docker, git, curl]
+        state: present
+
+    - name: Start Docker
+      ansible.builtin.systemd:
+        name: docker
+        enabled: true
+        state: started
+
+    - name: Import Jenkins signing key
+      ansible.builtin.rpm_key:
+        state: present
+        key: https://pkg.jenkins.io/redhat-stable/jenkins.io-2023.key
+
+    - name: Add Jenkins LTS repository
+      ansible.builtin.yum_repository:
+        name: jenkins
+        description: Jenkins stable packages
+        baseurl: https://pkg.jenkins.io/redhat-stable
+        enabled: true
+        gpgcheck: true
+        gpgkey: https://pkg.jenkins.io/redhat-stable/jenkins.io-2023.key
+
+    - name: Install Jenkins LTS
+      ansible.builtin.dnf:
+        name: jenkins
+        state: present
+
+    - name: Add Jenkins to Docker group
+      ansible.builtin.user:
+        name: jenkins
+        groups: docker
+        append: true
+
+    - name: Download Go toolchain
+      ansible.builtin.get_url:
+        url: "https://go.dev/dl/go{{ go_version }}.linux-amd64.tar.gz"
+        dest: "/tmp/go{{ go_version }}.linux-amd64.tar.gz"
+        mode: "0644"
+
+    - name: Install Go toolchain
+      ansible.builtin.unarchive:
+        src: "/tmp/go{{ go_version }}.linux-amd64.tar.gz"
+        dest: /usr/local
+        remote_src: true
+        creates: /usr/local/go/bin/go
+
+    - name: Add Go and Docker CLI to Jenkins PATH
+      ansible.builtin.copy:
+        dest: /etc/profile.d/jenkins-tools.sh
+        mode: "0644"
+        content: export PATH=/usr/local/go/bin:$PATH
+
+    - name: Install Helm v4.3.1
+      block:
+        - name: Download Helm archive
+          ansible.builtin.get_url:
+            url: "https://get.helm.sh/helm-{{ helm_version }}-linux-amd64.tar.gz"
+            dest: "/tmp/helm-{{ helm_version }}-linux-amd64.tar.gz"
+            mode: "0644"
+        - name: Unpack Helm
+          ansible.builtin.unarchive:
+            src: "/tmp/helm-{{ helm_version }}-linux-amd64.tar.gz"
+            dest: /usr/local/bin
+            remote_src: true
+            extra_opts: [--strip-components=1]
+            creates: /usr/local/bin/helm
+
+    - name: Install kubectl v1.37.0
+      ansible.builtin.get_url:
+        url: "https://dl.k8s.io/release/{{ kubectl_version }}/bin/linux/amd64/kubectl"
+        dest: /usr/local/bin/kubectl
+        mode: "0755"
+
+    - name: Install Jenkins plugin list
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../ci/jenkins/plugins.txt"
+        dest: /tmp/jenkins-plugins.txt
+        mode: "0644"
+
+    - name: Install Jenkins plugins
+      ansible.builtin.command: jenkins-plugin-cli --plugin-file /tmp/jenkins-plugins.txt
+      register: plugin_install
+      changed_when: "'Downloaded' in plugin_install.stdout"
+
+    - name: Create Jenkins CasC directory
+      ansible.builtin.file:
+        path: /var/lib/jenkins/casc
+        state: directory
+        owner: jenkins
+        group: jenkins
+        mode: "0750"
+
+    - name: Create Jenkins systemd override directory
+      ansible.builtin.file:
+        path: /etc/systemd/system/jenkins.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install Jenkins CasC configuration
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../ci/jenkins/casc/jenkins.yaml"
+        dest: /var/lib/jenkins/casc/jenkins.yaml
+        owner: jenkins
+        group: jenkins
+        mode: "0640"
+
+    - name: Install namespace-limited kubeconfig
+      ansible.builtin.copy:
+        content: "{{ hostvars[groups['role_control_plane'][0]].jenkins_kubeconfig }}"
+        dest: /var/lib/jenkins/kubeconfig
+        owner: jenkins
+        group: jenkins
+        mode: "0600"
+      no_log: true
+
+    - name: Configure Jenkins environment and protect its bootstrap credential
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/jenkins.service.d/override.conf
+        owner: root
+        group: root
+        mode: "0600"
+        content: |
+          [Service]
+          Environment="CASC_JENKINS_CONFIG=/var/lib/jenkins/casc/jenkins.yaml"
+          Environment="JENKINS_ADMIN_USER={{ jenkins_admin_user }}"
+          Environment="JENKINS_ADMIN_PASSWORD={{ jenkins_admin_password }}"
+          Environment="KUBECONFIG=/var/lib/jenkins/kubeconfig"
+          Environment="DOCKERHUB_USERNAME={{ dockerhub_username }}"
+          Environment="PATH=/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin"
+      no_log: true
+
+    - name: Enable and restart Jenkins
+      ansible.builtin.systemd:
+        name: jenkins
+        enabled: true
+        state: restarted
+        daemon_reload: true
+
+- name: Install operator tools on the management node
+  hosts: role_management
+  become: true
+  tasks:
+    - name: Install AWS CLI and Git
+      ansible.builtin.dnf:
+        name: [awscli, git, curl]
+        state: present
+
+    - name: Install kubectl on the management node
+      ansible.builtin.get_url:
+        url: "https://dl.k8s.io/release/{{ kubectl_version }}/bin/linux/amd64/kubectl"
+        dest: /usr/local/bin/kubectl
+        mode: "0755"
+
+    - name: Download Helm for the management node
+      ansible.builtin.get_url:
+        url: "https://get.helm.sh/helm-{{ helm_version }}-linux-amd64.tar.gz"
+        dest: "/tmp/helm-{{ helm_version }}-linux-amd64.tar.gz"
+        mode: "0644"
+
+    - name: Install Helm on the management node
+      ansible.builtin.unarchive:
+        src: "/tmp/helm-{{ helm_version }}-linux-amd64.tar.gz"
+        dest: /usr/local/bin
+        remote_src: true
+        extra_opts: [--strip-components=1]
+        creates: /usr/local/bin/helm

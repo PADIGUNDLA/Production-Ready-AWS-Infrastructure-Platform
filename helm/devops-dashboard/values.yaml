@@ -1,0 +1,45 @@
+replicaCount: 2
+image:
+  repository: docker.io/PADIGUNDLA/devops-dashboard
+  tag: "latest"
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+serviceAccount:
+  create: true
+  automount: false
+service:
+  type: ClusterIP
+  port: 8080
+httpRoute:
+  enabled: true
+  parentRefs:
+    - name: dashboard-gateway
+      namespace: devops-demo
+  hostnames:
+    - dashboard.local
+  path: /
+serviceMonitor:
+  enabled: true
+  labels:
+    release: prometheus
+  interval: 15s
+otel:
+  serviceName: devops-dashboard
+  endpoint: http://otel-collector.observability.svc.cluster.local:4318
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 128Mi
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+nodeSelector: {}
+tolerations: []
+affinity: {}
