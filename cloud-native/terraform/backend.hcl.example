@@ -1,0 +1,5 @@
+bucket       = "replace-with-a-dedicated-terraform-state-bucket"
+key          = "cloud-native-devops-platform/cluster.tfstate"
+region       = "ap-south-1"
+encrypt      = true
+use_lockfile = true

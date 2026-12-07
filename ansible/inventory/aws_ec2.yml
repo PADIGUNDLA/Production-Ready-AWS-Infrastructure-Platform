@@ -1,0 +1,13 @@
+plugin: amazon.aws.aws_ec2
+regions:
+  - "{{ lookup('env', 'AWS_REGION') | default('ap-south-1', true) }}"
+filters:
+  tag:Project: cloud-native-devops-platform
+  instance-state-name: running
+hostnames:
+  - instance-id
+keyed_groups:
+  - key: tags.Role
+    prefix: role
+compose:
+  ansible_host: instance_id

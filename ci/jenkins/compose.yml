@@ -1,0 +1,26 @@
+services:
+  jenkins:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cloud-native-jenkins:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:50000:50000"
+    environment:
+      CASC_JENKINS_CONFIG: /var/jenkins_home/casc/jenkins.yaml
+      DOCKERHUB_USERNAME: ${DOCKERHUB_USERNAME:?Set DOCKERHUB_USERNAME in .env}
+      JENKINS_ADMIN_USER: ${JENKINS_ADMIN_USER:-admin}
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:?Set JENKINS_ADMIN_PASSWORD in .env}
+      KUBECONFIG: /var/jenkins_home/.kube/config
+    group_add:
+      - "${DOCKER_GID:-0}"
+    volumes:
+      - jenkins-home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./casc:/var/jenkins_home/casc:ro
+      - ./secrets/kubeconfig:/var/jenkins_home/.kube/config:ro
+
+volumes:
+  jenkins-home:

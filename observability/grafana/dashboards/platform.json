@@ -1,0 +1,17 @@
+{
+  "annotations": {"list": []},
+  "editable": false,
+  "graphTooltip": 0,
+  "panels": [
+    {"datasource":{"type":"prometheus","uid":"Prometheus"},"fieldConfig":{"defaults":{"unit":"reqps"},"overrides":[]},"gridPos":{"h":8,"w":12,"x":0,"y":0},"id":1,"targets":[{"expr":"rate(http_requests_total[5m])","legendFormat":"requests/sec","refId":"A"}],"title":"HTTP request rate","type":"timeseries"},
+    {"datasource":{"type":"prometheus","uid":"Prometheus"},"fieldConfig":{"defaults":{"unit":"s"},"overrides":[]},"gridPos":{"h":8,"w":12,"x":12,"y":0},"id":2,"targets":[{"expr":"rate(http_request_duration_seconds_sum[5m]) / clamp_min(rate(http_requests_total[5m]), 1)","legendFormat":"mean latency","refId":"A"}],"title":"Mean request latency","type":"timeseries"},
+    {"datasource":{"type":"prometheus","uid":"Prometheus"},"fieldConfig":{"defaults":{"unit":"short"},"overrides":[]},"gridPos":{"h":6,"w":8,"x":0,"y":8},"id":3,"targets":[{"expr":"http_requests_in_flight","legendFormat":"in flight","refId":"A"}],"title":"Requests in flight","type":"stat"},
+    {"datasource":{"type":"prometheus","uid":"Prometheus"},"fieldConfig":{"defaults":{"unit":"short"},"overrides":[]},"gridPos":{"h":6,"w":8,"x":8,"y":8},"id":4,"targets":[{"expr":"http_requests_total","legendFormat":"total","refId":"A"}],"title":"Total requests","type":"stat"}
+  ],
+  "refresh":"5s",
+  "schemaVersion":40,
+  "time":{"from":"now-15m","to":"now"},
+  "title":"DevOps Platform Live Monitoring",
+  "uid":"devops-platform-live",
+  "version":1
+}

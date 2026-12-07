@@ -1,0 +1,73 @@
+name: Cloud-native validation
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  application:
+    name: Go tests and container build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.0'
+          cache-dependency-path: app/go.mod
+      - name: Test, vet, and compile
+        working-directory: app
+        run: |
+          go test -race ./...
+          go vet ./...
+          go build ./...
+      - name: Build container image without publishing
+        run: docker build --file app/Dockerfile --tag devops-dashboard:ci app
+
+  helm:
+    name: Helm chart checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v4.3.1
+      - run: helm lint helm/devops-dashboard
+      - run: helm template devops-dashboard helm/devops-dashboard --namespace devops-demo
+
+  terraform:
+    name: Validate cloud-native Terraform
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.16.2
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive .
+      - working-directory: cloud-native/terraform
+        run: terraform init -backend=false -input=false -no-color
+      - working-directory: cloud-native/terraform
+        run: terraform validate -no-color
+
+  ansible:
+    name: Ansible syntax check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python -m pip install ansible-core
+      - run: ansible-galaxy collection install -r ansible/requirements.yml
+      - run: ansible-playbook --syntax-check -i localhost, ansible/playbooks/site.yml
+
+  compose:
+    name: Compose configuration check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .env.example .env
+      - run: docker compose -f docker-compose.observability.yml config --quiet
