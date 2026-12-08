@@ -1,228 +1,270 @@
-# 🚀 Cloud-Native DevOps Platform on AWS
+# Production-Ready AWS Infrastructure Platform
 
-**Infrastructure as Code · CI/CD · Kubernetes · Observability**
+Reusable Terraform for a two-AZ AWS web platform, alongside an optional private Kubernetes lab, a Go service, and local observability tooling. The repository is a learning and portfolio project; its production environment is an example configuration and has not been deployed or production-certified.
 
-A learning and portfolio platform that brings together reusable AWS infrastructure, a small Go web service, Docker, Kubernetes, Helm, Jenkins, and an observability stack. The repository has two distinct infrastructure tracks: the original modular AWS web-platform Terraform environments (`environments/dev` and `environments/prod`), and an optional five-node private kubeadm lab (`cloud-native/terraform`) with Ansible configuration.
+<p align="center">
+  <a href="https://github.com/PADIGUNDLA/Production-Ready-AWS-Infrastructure-Platform/actions/workflows/terraform-validation.yml"><img alt="Terraform validation" src="https://github.com/PADIGUNDLA/Production-Ready-AWS-Infrastructure-Platform/actions/workflows/terraform-validation.yml/badge.svg?branch=main"></a>
+  <img alt="Terraform" src="https://img.shields.io/badge/Terraform-1.10%2B-844FBA?logo=terraform&logoColor=white">
+  <img alt="AWS" src="https://img.shields.io/badge/AWS-infrastructure-232F3E?logo=amazonaws&logoColor=white">
+  <img alt="Go" src="https://img.shields.io/badge/Go-1.24-00ADD8?logo=go&logoColor=white">
+  <img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-green.svg">
+</p>
 
-> **Deployment status:** No AWS resources are created by CI. The Kubernetes lab has not been deployed or validated against a live AWS account. Local checks are listed below; an AWS plan, cost review, account/permissions check, and operator review are still required before any deployment. Do not run `terraform apply` unless you have reviewed and approved the exact plan.
+> **Status:** Terraform, Kubernetes, and application configurations are present in the repository. CI is configured for validation. No AWS deployment, image publication, or live cluster operation is claimed. Jenkins release and cluster deployment require a manual opt-in parameter.
 
-## 📑 Table of Contents
+## Table of contents
 
-- [Project Overview](#-project-overview)
-- [Project Highlights](#-project-highlights)
-- [Why This Project](#-why-this-project)
-- [Architecture](#-architecture)
-- [CI/CD Workflow](#-cicd-workflow)
-- [Technology Stack](#-technology-stack)
-- [Repository Structure](#-repository-structure)
-- [Infrastructure Overview](#-infrastructure-overview)
-- [Kubernetes and Helm](#-kubernetes-and-helm)
-- [Jenkins Pipeline](#-jenkins-pipeline)
-- [Monitoring, Logging, and Tracing](#-monitoring-logging-and-tracing)
-- [Local Observability](#-local-observability)
-- [Validation](#-validation)
-- [AWS Lab Preparation](#-aws-lab-preparation)
-- [Troubleshooting](#-troubleshooting)
-- [Limitations and Future Improvements](#-limitations-and-future-improvements)
-- [Author](#-author)
-- [License](#-license)
+<details open>
+<summary>Browse the project</summary>
 
-## 📦 Repository
+- [Overview](#overview)
+- [Key features](#key-features)
+- [Architecture](#architecture)
+- [AWS services](#aws-services-and-responsibilities)
+- [Technology stack](#technology-stack)
+- [Repository structure](#repository-structure)
+- [Infrastructure workflow](#infrastructure-workflow)
+- [CI/CD workflow](#cicd-workflow)
+- [Terraform modules](#terraform-modules)
+- [Security](#security)
+- [Monitoring and logging](#monitoring-and-logging)
+- [Prerequisites](#prerequisites)
+- [Local setup](#local-setup)
+- [AWS configuration](#aws-configuration)
+- [Terraform commands](#terraform-commands)
+- [Validation and testing](#validation-and-testing)
+- [Deployment](#deployment)
+- [Cleanup](#cleanup)
+- [Cost considerations](#cost-considerations)
+- [Screenshots and dashboards](#screenshots-and-dashboards)
+- [Troubleshooting](#troubleshooting)
+- [Learning outcomes](#learning-outcomes)
+- [Future improvements](#future-improvements)
+- [Interview questions](#interview-questions)
+- [Author](#author)
 
-- **GitHub:** [PADIGUNDLA/Production-Ready-AWS-Infrastructure-Platform](https://github.com/PADIGUNDLA/Production-Ready-AWS-Infrastructure-Platform)
-- **Container image:** `docker.io/PADIGUNDLA/devops-dashboard` (published only by the configured Jenkins pipeline)
+</details>
 
-## 📊 Project Summary
+---
 
-| Category | Implementation |
-| --- | --- |
-| Cloud | AWS (Terraform environments and optional private EC2 lab) |
-| Infrastructure as Code | Terraform modules and environment roots |
-| Configuration management | Ansible over AWS Systems Manager Session Manager |
-| CI/CD | Jenkins Pipeline; GitHub Actions for validation only |
-| Application | Go HTTP dashboard, health endpoints, Prometheus metrics, JSON logs, OTLP traces |
-| Containers | Docker; local Docker Compose observability stack |
-| Orchestration | Kubernetes using kubeadm in the optional lab |
-| Packaging and routing | Helm, Gateway API, NGINX Gateway Fabric |
-| Metrics | Prometheus and Grafana |
-| Logs | Fluent Bit, Elasticsearch, Kibana |
-| Traces | OpenTelemetry Collector and Jaeger |
-| Image scanning | Trivy |
+## Overview
 
-## 📖 Project Overview
+This repository keeps two distinct infrastructure examples together:
 
-The project demonstrates how infrastructure provisioning, application delivery, container orchestration, and telemetry can fit together in a reproducible workflow. The Go service exposes `/healthz`, `/readyz`, and `/metrics`; it emits structured request logs and can export traces using OTLP/HTTP. A Helm chart packages the service for Kubernetes and includes a ServiceMonitor and Gateway API HTTPRoute.
+1. **AWS web platform** — `environments/dev` and `environments/prod` compose reusable Terraform modules for a VPC, public ALB, private EC2 Auto Scaling application tier, isolated PostgreSQL RDS, IAM/SSM, CloudWatch, and SNS. Route 53 and ACM HTTPS are optional inputs.
+2. **Private Kubernetes lab** — `cloud-native/terraform` provisions networking and private EC2 nodes for a single-control-plane kubeadm lab. Ansible configures the nodes; Jenkins and Helm provide an optional application delivery path.
 
-For local evaluation, Docker Compose starts the application and observability services without AWS. For the AWS lab, Terraform provisions private EC2 nodes and networking; Ansible installs Kubernetes, Jenkins, Gateway API, and observability components. These are separate from the existing `dev` and `prod` Terraform roots, which provision a modular ALB/Auto Scaling/RDS platform.
+The Go dashboard and Compose observability stack can also run locally without AWS. The sample web platform does **not** connect its application to the provisioned RDS database.
 
-## 🚀 Project Highlights
+## Key features
 
-- Reusable Terraform modules and separate development/production environments.
-- Optional private AWS kubeadm lab with one management node, one Jenkins node, one control plane, and two workers.
-- SSM-based administration; the lab nodes have no public IP or SSH ingress.
-- Go service with tests, health/readiness probes, Prometheus exposition, JSON logs, and OTLP trace export.
-- Jenkins pipeline builds and scans a Docker image, then can publish and deploy from `main` when credentials and a Kubernetes cluster are configured.
-- Helm deployment with resource requests, security context, health probes, optional HPA, ServiceMonitor, and Gateway API route.
-- Local Docker Compose stack for Prometheus, Grafana, Fluent Bit, Elasticsearch, Kibana, OpenTelemetry Collector, and Jaeger.
-- GitHub Actions validates code and infrastructure; it does not authenticate to AWS or deploy.
+- Shared Terraform modules with separate dev and prod roots and S3 state backend examples using native lockfiles.
+- Public and isolated subnet tiers across two Availability Zones; development can share one NAT Gateway, while production defaults to one per AZ.
+- ALB-to-application and application-to-database security-group references; no public EC2 or database ingress.
+- Encrypted EBS and RDS storage, IMDSv2, SSM instance profiles, and RDS-managed master credentials.
+- Optional private kubeadm lab with Ansible, Helm, and namespace-scoped Jenkins deployment credentials.
+- Go HTTP service with health/readiness routes, Prometheus metrics, JSON request logs, and lightweight OTLP/HTTP trace export.
+- Local Prometheus, Grafana, Fluent Bit, Elasticsearch, Kibana, OpenTelemetry Collector, and Jaeger Compose stack.
+- GitHub Actions validation and a Jenkins pipeline whose external release/deployment stage is manually enabled.
 
-## 🎯 Why This Project
+## Architecture
 
-Learning tools in isolation does not show how they work together. This repository is a practical reference for Infrastructure as Code, configuration management, CI, container builds, Kubernetes delivery, metrics, centralized logs, and distributed traces. It is a demonstration environment and still needs account-specific capacity, security, resilience, backup, and operational review before production use.
-
-## 🏗 Architecture
+The diagram shows the two AWS tracks. The left side is the modular web platform; the right side is an optional, separate Kubernetes lab. The local Compose stack is independent of both.
 
 ```mermaid
-flowchart LR
-    Dev[Developer] --> Git[GitHub]
-    Git --> CI[GitHub Actions validation]
-    Git --> Jenkins[Jenkins Pipeline]
-    Jenkins --> Build[Go test and Docker build]
-    Build --> Scan[Trivy scan]
-    Scan --> Registry[Docker Hub]
-    Scan --> Helm[Helm upgrade]
-    Helm --> K8s[Kubernetes on private EC2]
-    User[User] --> Gateway[NGINX Gateway Fabric]
-    Gateway --> App[Go dashboard]
-    App --> Prom[Prometheus]
-    Prom --> Grafana[Grafana]
-    App --> OTel[OpenTelemetry Collector]
-    OTel --> Jaeger[Jaeger]
-    App --> Fluent[Fluent Bit on nodes]
-    Fluent --> ES[Elasticsearch]
-    ES --> Kibana[Kibana]
-    TF[Terraform] --> AWS[AWS VPC and EC2]
-    AWS --> Ansible[Ansible via SSM]
-    Ansible --> K8s
+flowchart TB
+  subgraph web[Web platform: environments/dev or environments/prod]
+    Internet((Internet)) --> ALB[Public Application Load Balancer]
+    subgraph VPC1[VPC across two Availability Zones]
+      ALB -->|HTTP 80| ASG[Private EC2 Auto Scaling group]
+      ASG -->|PostgreSQL 5432, network rule only| RDS[(Private encrypted PostgreSQL RDS)]
+      IGW[Internet Gateway] --> Public[Public subnets: ALB and NAT]
+      Public --> NAT[NAT Gateway: one shared in dev, one per AZ by default in prod]
+      NAT --> AppSubnets[Private application subnets]
+      AppSubnets --> ASG
+      DBSubnets[Isolated database subnets] --> RDS
+    end
+    ASG --> CW[CloudWatch dashboard and alarms]
+    ALB --> CW
+    RDS --> CW
+    CW --> SNS[SNS email subscription, optional recipient]
+    TF1[Terraform modules] -. provisions .-> VPC1
+  end
+  subgraph lab[Optional cloud-native lab: cloud-native/terraform]
+    TF2[Terraform] --> LabVPC[Separate VPC: public and private subnets]
+    LabVPC --> Nodes[Private management, Jenkins, control plane and worker EC2 nodes]
+    Nodes --> SSM[Systems Manager access]
+    Nodes --> Ansible[Ansible configuration]
+    Ansible --> K8s[kubeadm cluster: one control plane]
+    K8s --> Helm[Helm application and observability releases]
+  end
+  Local[Local Go app and Docker Compose] --> Telemetry[Prometheus, Grafana, logs, traces]
 ```
 
-### Request and telemetry paths
+### Architecture explanation
 
-- Requests enter through a Gateway API listener and route to the Kubernetes Service and Go pod.
-- Prometheus scrapes the application metrics endpoint through a ServiceMonitor.
-- Fluent Bit collects container logs from cluster nodes and forwards them to Elasticsearch for Kibana search.
-- The app exports OTLP/HTTP traces to the Collector, which sends them to Jaeger.
-- In the local stack, services bind to localhost; they are not exposed to the public network.
+| Track | Traffic and control path | Availability and boundary |
+| --- | --- | --- |
+| Web platform | Internet → ALB → EC2 Auto Scaling group; app-to-RDS is allowed by security-group reference | ALB, app, and database subnet placement spans two AZs. Dev defaults to one NAT and single-AZ RDS; prod defaults to NAT per AZ and Multi-AZ RDS. |
+| Kubernetes lab | Terraform → private EC2 nodes → Ansible over SSM → kubeadm; Jenkins can deploy the Helm chart | Separate VPC and state. One control plane and local-path storage make this a lab, not a highly available cluster. |
+| Local observability | Go app → Prometheus metrics, Fluent Bit logs, OTEL traces | Docker Compose binds published ports to localhost; no AWS account is required. |
 
-## 🔁 CI/CD Workflow
+The RDS instance is infrastructure-only in this example: the `application/` Nginx page does not consume its endpoint. Read [architecture details](docs/architecture.md) before proposing changes.
 
-The Jenkinsfile defines checkout, Go tests/vet/build, Docker build, Trivy scan, and optional publish/deploy stages. Publish and deployment stages run only on the `main` branch and require Jenkins credentials and a reachable Kubernetes API. The Jenkins job must be configured to poll SCM or receive a webhook; the supplied Jenkins installation is private and does not open a public webhook endpoint.
+## AWS services and responsibilities
 
-GitHub Actions runs validation on pull requests and pushes to `main`. It does not build-and-push a release image, access AWS credentials, run Terraform apply, or deploy workloads.
-
-## 🛠 Technology Stack
-
-| Area | Technologies |
+| Service | Responsibility in the configured web platform |
 | --- | --- |
-| AWS | VPC, EC2, IAM instance profiles, SSM, NAT Gateway, Security Groups |
-| IaC and config | Terraform, Ansible |
-| CI/CD | Jenkins, GitHub Actions |
-| Application | Go |
-| Containers | Docker, Docker Compose |
-| Kubernetes | kubeadm, containerd, Flannel |
-| Delivery and routing | Helm, Gateway API, NGINX Gateway Fabric |
-| Observability | Prometheus, Grafana, Fluent Bit, Elasticsearch, Kibana, OpenTelemetry, Jaeger |
-| Security | Trivy, encrypted EBS, IMDSv2, non-root application container |
+| VPC, subnets, route tables, IGW, NAT Gateway | Separate public, application, and isolated database network paths. |
+| EC2, Launch Template, Auto Scaling | Run the sample web tier in private application subnets. |
+| Application Load Balancer | Public HTTP listener; optional ACM-backed HTTPS listener and redirect. |
+| RDS for PostgreSQL | Private encrypted database, backups, log exports, and RDS-managed master secret. |
+| IAM and Systems Manager | Instance role limited to the managed-instance policy; administration without SSH ingress. |
+| CloudWatch and SNS | Dashboard, CPU/ALB alarms, and optional email notifications. |
+| S3 | Optional remote Terraform state and native `.tflock` state locking; bucket is provisioned separately. |
+| Route 53 and ACM | Optional existing hosted zone alias and certificate; neither is created by default. |
 
-## 📂 Repository Structure
+The Kubernetes lab additionally uses EC2, IAM, VPC networking, NAT, and SSM; Kubernetes itself is installed with Ansible rather than an AWS-managed control plane.
+
+## Technology stack
+
+| Area | Tools |
+| --- | --- |
+| Infrastructure | AWS, Terraform, S3 remote state, TFLint, Checkov |
+| Configuration and delivery | Ansible, Jenkins, GitHub Actions, Helm, Kubernetes/kubeadm |
+| Application | Go 1.24, Docker, Docker Compose |
+| Observability | CloudWatch, Prometheus, Grafana, Fluent Bit, Elasticsearch, Kibana, OpenTelemetry, Jaeger |
+| Container security | Distroless non-root runtime, Trivy image scan in Jenkins |
+
+## Repository structure
 
 ```text
 .
-├── .github/workflows/             # CI validation; no cloud deployment
-├── app/                           # Go service, tests, and Dockerfile
-├── ansible/                       # SSM dynamic inventory and host/cluster setup
-├── cloud-native/terraform/        # Optional private Kubernetes-lab infrastructure
-├── cloud-native/kubernetes/       # Gateway and observability manifests
-├── ci/jenkins/                    # Jenkins image, plugins, local compose, CasC
-├── docs/                          # Existing AWS platform guides and cost notes
-├── environments/dev/              # Existing development AWS platform root
-├── environments/prod/              # Existing production AWS platform root
-├── helm/devops-dashboard/          # Application Helm chart
-├── modules/                       # Reusable Terraform modules
-├── observability/                  # Local Prometheus, Fluent Bit, OTEL, Grafana
-├── scripts/                        # Existing validation and operator helpers
-├── tests/                          # Infrastructure invariant tests
+├── .github/workflows/              # Terraform, app, Helm, Ansible and Compose validation
+├── app/                            # Go service, tests and multi-stage Dockerfile
+├── application/                    # Nginx sample page and EC2 user data
+├── ansible/                        # SSM inventory and private lab configuration
+├── cloud-native/terraform/         # Optional kubeadm lab infrastructure
+├── cloud-native/kubernetes/        # Gateway and observability manifests
+├── ci/jenkins/                     # Jenkins image, local compose and configuration
+├── docs/                           # Architecture, deployment, cost, security and interview guide
+├── environments/{dev,prod}/        # Independent web-platform Terraform roots
+├── helm/devops-dashboard/          # App chart, service, probes, route and monitoring
+├── modules/                        # Reusable AWS Terraform modules
+├── observability/                  # Local Prometheus, Grafana, Fluent Bit and OTEL configs
+├── scripts/                        # Validation, plan-only helper and safe cleanup guidance
+├── tests/                          # Python network and security invariants
 ├── docker-compose.observability.yml
 ├── Jenkinsfile
 └── README.md
 ```
 
-## ☁️ Infrastructure Overview
+| Project area | Entry point |
+| --- | --- |
+| Terraform environments | [dev](environments/dev/) · [prod](environments/prod/) |
+| Reusable AWS modules | [modules/](modules/) |
+| Optional private cluster lab | [cloud-native Terraform](cloud-native/terraform/) · [Ansible playbook](ansible/playbooks/site.yml) |
+| Go application | [app/](app/) |
+| Kubernetes delivery | [Helm chart](helm/devops-dashboard/) |
+| CI workflows | [Terraform validation](.github/workflows/terraform-validation.yml) · [cloud-native validation](.github/workflows/cloud-native-validation.yml) |
+| Operator documentation | [deployment](docs/deployment-guide.md) · [security](docs/security.md) · [costs](docs/cost-estimation.md) · [interview guide](docs/interview-guide.md) |
 
-### Existing Terraform environments
+## Infrastructure workflow
 
-`environments/dev` and `environments/prod` use the modules under `modules/` to define the original AWS web-platform architecture: VPC, ALB, Auto Scaling application instances, RDS, monitoring, and supporting services. Their state backends are S3; create the bucket separately and configure the ignored `backend.hcl` files from the examples in each environment.
+1. Review environment defaults and the [cost guide](docs/cost-estimation.md).
+2. Run local validation and inspect the Terraform modules.
+3. Create an S3 state bucket separately, then prepare the environment-specific backend configuration.
+4. Configure an AWS CLI SSO/profile identity and local `terraform.tfvars` from the example.
+5. Use the plan-only helper and inspect the saved plan and caller identity.
+6. Apply only after an independent review and explicit operator approval.
 
-### Optional cloud-native lab
+```mermaid
+flowchart LR
+  Code[Terraform change] --> Fmt[terraform fmt]
+  Fmt --> Tests[Invariant tests]
+  Tests --> Init[init with backend disabled]
+  Init --> Validate[validate, TFLint and Checkov]
+  Validate --> Backend[Operator prepares S3 backend]
+  Backend --> Identity[Verify AWS identity and cost]
+  Identity --> Plan[Create and review saved plan]
+  Plan --> Approval{Explicit human approval}
+  Approval -->|Approved outside CI| Apply[Manual apply]
+  Approval -->|Not approved| Stop[Stop: no resources created]
+```
 
-`cloud-native/terraform` is a separate, opt-in root. It provisions two public and two private subnets, one NAT Gateway by default, and five private EC2 instances: management, Jenkins, control plane, and two workers. Instances use encrypted gp3 root volumes, IMDSv2, and SSM. The cluster has a single control plane and is intended for a controlled demonstration, not high availability.
+## CI/CD workflow
 
-The lab uses an S3 backend with native lockfiles. Prepare a dedicated state bucket and copy `cloud-native/terraform/backend.hcl.example` to the ignored `backend.hcl` before backend initialization. Terraform apply has not been run for this lab.
+GitHub Actions validates Terraform formatting, module invariants, Terraform roots, Go tests/build, Docker build, Helm rendering, Ansible syntax, and Compose configuration. It has read-only repository permissions and no AWS credentials or deployment step.
 
-## ☸️ Kubernetes and Helm
+Jenkins checks out the repository, tests/builds the Go service, builds and scans a container. On `main`, registry publication and Helm deployment run only when `RELEASE_AND_DEPLOY` is selected for that build. Jenkins requires the configured Docker Hub credential, username, kubeconfig, and a reachable cluster. See the [deployment guide](docs/deployment-guide.md).
 
-The Ansible playbook configures kubeadm with containerd and Flannel, installs the Gateway API CRDs and NGINX Gateway Fabric, and deploys observability services. The application chart is under `helm/devops-dashboard` and includes a Deployment, Service, ServiceAccount, optional HPA and ServiceMonitor, and HTTPRoute.
+```mermaid
+flowchart LR
+  Push[Commit or pull request] --> GHA[GitHub Actions validation]
+  GHA -->|Terraform| TF[fmt, invariant tests, init, validate, TFLint, Checkov]
+  GHA -->|Application| Go[Go tests, vet, build and Docker build]
+  GHA -->|Delivery configs| Other[Helm, Ansible syntax and Compose checks]
+  Push --> Jenkins[Jenkins: Go checks, Docker build, Trivy scan]
+  Jenkins --> Gate{main branch and RELEASE_AND_DEPLOY=true?}
+  Gate -->|No| Done[Validation/build only]
+  Gate -->|Yes| Publish[Push image to configured registry]
+  Publish --> Helm[Helm upgrade to configured cluster]
+```
 
-The cluster uses the local-path provisioner for a single-node Elasticsearch PVC. Local-path data is tied to its node and is not a backup or highly available storage solution. No ingress-nginx controller is included: that community controller was retired in March 2026 and no longer receives security updates. This repo uses NGINX Gateway Fabric with Gateway API instead. See the [Kubernetes announcement](https://kubernetes.io/blog/2026/01/29/ingress-nginx-statement/) and [NGINX Gateway Fabric Helm installation guide](https://docs.f5.com/nginx-gateway-fabric/1.5.0/installation/installing-ngf/helm/).
+## Terraform modules
 
-## ⚙️ Jenkins Pipeline
+The `modules/platform` composition wires the following focused modules: `vpc`, `security-groups`, `iam`, `ec2`, `autoscaling`, `alb`, `rds`, `cloudwatch`, `sns`, and optional `route53`. Dev and prod roots pass environment-specific sizing and availability settings. The separate cloud-native root is intentionally independent and does not reuse the web-platform network module.
 
-The root `Jenkinsfile` uses credential ID `dockerhub-credentials` for Docker Hub. Configure the Jenkins controller with a kubeconfig that can manage only the `devops-demo` namespace, then configure a Pipeline job pointing to this repository. Jenkins deploys the chart only for `main`; the release name and namespace are `devops-dashboard` and `devops-demo`.
+Both web roots and the lab declare an S3 backend. The web roots enable S3 native lockfiles; backend bucket creation and security are operator responsibilities. Never commit state, `.tfplan` files, backend config, or real variable files.
 
-The local Jenkins Compose file is optional. It mounts the Docker socket and is suitable only for a trusted local sandbox. Set `DOCKER_GID`, credentials, and the kubeconfig mount before starting it. Never commit `.env`, passwords, tokens, kubeconfigs, or Terraform state.
+## Security
 
-## 📊 Monitoring, Logging, and Tracing
+- EC2 instances and RDS are private; the RDS security group permits PostgreSQL only from the application security group.
+- ALB ingress defaults to the configured public CIDRs; app ingress is ALB security-group-only.
+- EC2 uses an IAM instance profile for SSM, encrypted gp3 root storage, and required IMDSv2 tokens.
+- RDS storage is encrypted, public access is disabled, backups are enabled, and the master password is managed by RDS in Secrets Manager.
+- Terraform state should use a dedicated private, encrypted, versioned S3 bucket with narrow IAM access. State can contain sensitive values even when marked sensitive.
+- CI uses repository read permissions and does not authenticate to AWS. Jenkins credentials belong in Jenkins Credentials, not source files.
+- The local Jenkins Compose file mounts the Docker socket; use only in a trusted local sandbox.
 
-| Signal | Path | Purpose |
+Review [security notes](docs/security.md) and documented Checkov skips before adapting this project. The default domainless ALB serves HTTP; add an ACM certificate for HTTPS before exposing a real application.
+
+## Monitoring and logging
+
+| Signal | Implementation | What to inspect |
 | --- | --- | --- |
-| Metrics | Go `/metrics` → Prometheus → Grafana | Request count, in-flight requests, cumulative latency |
-| Logs | Container stdout → Fluent Bit → Elasticsearch → Kibana | Structured request log search |
-| Traces | Go OTLP/HTTP → OTel Collector → Jaeger | Inspect sampled request spans |
+| AWS infrastructure | CloudWatch dashboard and EC2 CPU, ALB 5xx, and RDS CPU alarms | Alarm state/reason, target health, ASG activity, and RDS events. |
+| VPC traffic | Optional production-default VPC Flow Logs to CloudWatch Logs, 30-day retention | Query accepted/rejected flows by ENI, address, and port. Log ingestion/storage is billable. |
+| Local metrics | App `/metrics` → Prometheus → Grafana | Prometheus targets and dashboard panels. Request duration is a cumulative sum, not a histogram/p95. |
+| Local logs | JSON stdout → Fluent Bit → Elasticsearch → Kibana | Fluent Bit input/output health, Elasticsearch indices, and Kibana search. |
+| Local traces | App OTLP/HTTP → Collector → Jaeger | Collector logs/receivers and Jaeger service traces. The exporter is a small demo implementation. |
 
-The Go service uses a lightweight hand-written Prometheus exposition and OTLP/HTTP exporter to keep its module dependency-free. It is not a full OpenTelemetry SDK integration. The request duration metric is a cumulative sum; it does not provide histogram buckets or a true p95 quantile. Dashboards should not label the sum as p95 latency.
+## Prerequisites
 
-## 🖥 Local Observability
+- Terraform 1.10 or newer, AWS CLI, and an AWS identity configured through SSO or the standard credential chain for an approved deployment.
+- Git and Python 3 for local infrastructure invariant tests.
+- Optional checks: TFLint, Checkov, Go 1.24+, Helm, Docker Engine with Compose v2, and Ansible for the lab.
+- AWS provider downloads and some checks require network access. The Terraform lockfiles pin provider selections for the web-platform roots.
 
-Prerequisites: Docker Engine with Compose v2. Copy `.env.example` to `.env`, replace the Grafana password with a strong local value, then start the stack from the repository root:
+## Local setup
+
+Clone the repository, then run the Go service and tests from `app/`. To start local observability, create `.env` from `.env.example`, replace the local Grafana password, then:
 
 ```bash
 docker compose -f docker-compose.observability.yml up -d --build
 ```
 
-| Component | Local URL |
-| --- | --- |
-| Go application | http://localhost:8080 |
-| Grafana dashboard | http://localhost:3000/d/devops-platform-live/devops-platform-live-monitoring?orgId=1&refresh=5s |
-| Prometheus | http://localhost:9090 |
-| Jaeger | http://localhost:16686 |
-| Kibana | http://localhost:5601 |
+Local endpoints: app `http://localhost:8080`, Grafana `http://localhost:3000`, Prometheus `http://localhost:9090`, Jaeger `http://localhost:16686`, and Kibana `http://localhost:5601`. Published ports bind to loopback. The Compose stack is resource-intensive, especially Elasticsearch; stop it when finished.
 
-The demo traffic service makes periodic health requests for visible metrics. Stop only that generator with `docker compose -f docker-compose.observability.yml stop demo-traffic`. Stop the stack with `docker compose -f docker-compose.observability.yml down`. On Linux, Elasticsearch may require `vm.max_map_count=262144` on the Docker host.
+## AWS configuration
 
-## ✅ Validation
+For the web platform, copy `environments/dev/terraform.tfvars.example` to `terraform.tfvars` and `backend.hcl.example` to `backend.hcl` in the selected environment. Fill the dedicated existing state bucket and unique state key. Configure AWS CLI SSO/profile and verify `aws sts get-caller-identity`.
 
-Checks performed while preparing this repository:
+For the optional cluster lab, use `cloud-native/terraform/backend.hcl.example` and its variables. Its five private EC2 instances, NAT, and supporting resources can produce substantial charges. Review the [cost guide](docs/cost-estimation.md) and lab architecture before planning.
 
-- Go unit tests and `go vet` passed previously; rerun them locally with a writable cache as shown below.
-- Helm lint/template and the existing Terraform environment checks were performed before the cloud-native additions; run the full commands below after changes.
-- Docker, AWS, and remote Ansible execution are not available as verified runtime checks here.
-- No AWS resources were deployed, and no image was published.
+## Terraform commands
 
-Run local checks:
-
-```bash
-cd app
-go test ./...
-go vet ./...
-go build ./...
-cd ..
-helm lint helm/devops-dashboard
-helm template devops-dashboard helm/devops-dashboard --namespace devops-demo
-terraform fmt -check -recursive .
-python tests/test_infrastructure.py
-```
-
-Terraform validation for an environment (provider download/network access required):
+Local initialization and validation do not use a remote backend or create AWS resources:
 
 ```bash
 terraform -chdir=environments/dev init -backend=false
@@ -233,49 +275,86 @@ terraform -chdir=cloud-native/terraform init -backend=false
 terraform -chdir=cloud-native/terraform validate
 ```
 
-These commands validate configuration; they do not confirm live AWS permissions, quotas, capacity, costs, or runtime health.
+The opt-in helper `bash scripts/deploy.sh dev` verifies a non-root AWS identity and saves a plan; it does **not** apply. Review [deployment guidance](docs/deployment-guide.md) for the backend setup and manually gated apply process.
 
-## 🧭 AWS Lab Preparation
-
-Before provisioning, review [architecture](docs/architecture.md), [cost estimates](docs/cost-estimation.md), and [deployment guidance](docs/deployment-guide.md). The cluster lab can incur substantial hourly EC2, NAT Gateway, EBS, data transfer, and S3 charges. Use a dedicated account or sandbox, confirm the AWS identity and region, inspect quotas, and create the backend bucket separately.
+## Validation and testing
 
 ```bash
-Copy-Item cloud-native/terraform/backend.hcl.example cloud-native/terraform/backend.hcl
-terraform -chdir=cloud-native/terraform init -backend-config=backend.hcl
-terraform -chdir=cloud-native/terraform plan -out=cluster.tfplan
+terraform fmt -check -recursive .
+python tests/test_infrastructure.py
+terraform -chdir=environments/dev init -backend=false && terraform -chdir=environments/dev validate
+terraform -chdir=environments/prod init -backend=false && terraform -chdir=environments/prod validate
+terraform -chdir=cloud-native/terraform init -backend=false && terraform -chdir=cloud-native/terraform validate
+cd app && go test ./... && go vet ./... && go build ./...
+helm lint helm/devops-dashboard
+helm template devops-dashboard helm/devops-dashboard --namespace devops-demo
 ```
 
-Review the full saved plan and expected costs. Then configure Ansible dependencies and SSM inventory (`ANSIBLE_SSM_BUCKET`, `AWS_REGION`) plus secrets in the controller environment. `GRAFANA_ADMIN_PASSWORD` and `JENKINS_ADMIN_PASSWORD` must each be at least 24 characters; `DOCKERHUB_USERNAME` is required. Keep secrets outside tracked files. Apply and Ansible execution require a separate operator decision and are not run by this CI workflow.
+Run `bash scripts/validate.sh` for the supported aggregate checks. Add `tflint` and `checkov` locally for those optional script stages; GitHub Actions configures them in CI. Docker, AWS deployment, remote Ansible execution, and live cluster behavior require their respective environments and are not implied by local validation.
 
-## 🛠 Troubleshooting
+## Deployment
 
-| Issue | Checks |
+No AWS deployment is automated by GitHub Actions. For the web platform, use the plan-only helper, review the saved plan and charges, and obtain explicit approval before a manual apply. For the Kubernetes lab, configure Ansible secrets and SSM prerequisites only after reviewing its separate Terraform plan. Jenkins cluster release is a separate manually enabled pipeline action and does not provision AWS infrastructure.
+
+Follow [docs/deployment-guide.md](docs/deployment-guide.md) for the complete procedure. Never run `terraform apply` against an unreviewed plan.
+
+## Cleanup
+
+`bash scripts/cleanup.sh` is informational and never destroys resources. After an approved deployment, inspect a `terraform plan -destroy`, database backups/snapshots, deletion protection, state retention, and recurring charges. Destroy only through a separately approved operator action.
+
+## Cost considerations
+
+An always-on ALB, NAT Gateway(s), EC2 Auto Scaling instances, RDS, CloudWatch, and storage incur charges. Production defaults add a second NAT Gateway, Multi-AZ RDS, and VPC Flow Logs. The Kubernetes lab adds five EC2 instances, NAT, EBS, and traffic. Local Elasticsearch also has significant laptop memory/storage needs. No bill estimate is claimed; model the exact region and runtime in the [AWS Pricing Calculator](https://calculator.aws/) and read [docs/cost-estimation.md](docs/cost-estimation.md).
+
+## Screenshots and dashboards
+
+The repository includes an architecture illustration. It describes the intended tracks and is not evidence of a running deployment. To add a real dashboard image, run the local stack or an approved deployment, capture the Grafana dashboard without credentials or sensitive data, save it under `docs/images/`, and replace the placeholder below. Do not use mock or fabricated runtime images.
+
+<p align="center"><img src="Screenshot%202026-12-07%20160457_edited.png" alt="Illustration of the web platform and optional private Kubernetes lab" width="620"></p>
+<p align="center"><em>Illustrative architecture overview; no AWS deployment is implied.</em></p>
+
+`[Dashboard screenshot placeholder — replace with a verified capture at docs/images/grafana-dashboard.png]`
+
+The dashboard definition is [platform.json](observability/grafana/dashboards/platform.json); the AWS dashboard is defined in [modules/cloudwatch/main.tf](modules/cloudwatch/main.tf).
+
+## Troubleshooting
+
+| Symptom | First checks |
 | --- | --- |
-| Go cache access denied | Set `GOCACHE` to a writable folder inside the workspace, for example `$env:GOCACHE="$PWD/.go-cache"` in PowerShell. |
-| Compose Elasticsearch exits | On Linux, set host `vm.max_map_count` to `262144`, then restart the service. |
-| Grafana login fails | Confirm `.env` values and recreate the local container after changing credentials. |
-| No Prometheus metrics | Check `/metrics`, Prometheus targets, ServiceMonitor labels, and chart values. |
-| No logs in Kibana | Check Fluent Bit logs and Elasticsearch health/index creation. |
-| No traces in Jaeger | Confirm app OTLP endpoint, Collector receiver/exporter, and Jaeger health. |
-| Kubernetes nodes are NotReady | Check containerd, kubelet, Flannel, node security-group traffic, and SSM connectivity. |
-| Ansible cannot discover hosts | Confirm Terraform tags, AWS credentials, required collections, `AWS_REGION`, and an existing SSM session bucket. |
-| Jenkins cannot deploy | Verify Docker Hub credential ID, Jenkins kubeconfig/context, namespace permissions, and chart values. |
+| Terraform init cannot reach registry | Check network access and retry provider initialization; `validate` needs providers installed. |
+| Backend init fails | Confirm the S3 bucket exists, backend file/key/region are correct, and identity can access state and lockfile. |
+| ALB targets unhealthy | Check EC2 cloud-init/Nginx, target path/port, NAT egress, and ALB/app security groups. |
+| SSM cannot connect | Check instance profile, agent, DNS, and outbound HTTPS via NAT or endpoints. |
+| RDS secret or connectivity question | The demo app does not connect to RDS; inspect private subnet group, SG reference, and Secrets Manager ARN. |
+| No local metrics/logs/traces | Check `/metrics`, Prometheus targets, Fluent Bit output/Elasticsearch health, and OTEL Collector/Jaeger logs. |
 
-## 📚 Limitations and Future Improvements
+See [docs/troubleshooting.md](docs/troubleshooting.md) for more detail.
 
-- The kubeadm lab has one control plane, local-path storage, and a single-node Elasticsearch setup; it is not highly available.
-- Public ingress, TLS, durable centralized storage, backup/restore, alert routing, and production IAM threat modeling need account-specific design.
-- The demo trace exporter is intentionally small; replace it with OpenTelemetry SDK instrumentation before using it as a reference for production telemetry.
-- Add application-level load/integration tests, image signing, SBOM publication, policy checks, and a dedicated staging approval workflow.
-- Consider managed Kubernetes (EKS), GitOps (Argo CD), external secret management, and multi-AZ persistent storage for a production-oriented evolution.
+## Learning outcomes
 
-## 👨‍💻 Author
+- Compose reusable Terraform modules into isolated dev and prod roots.
+- Explain subnet routing, NAT tradeoffs, security-group references, SSM access, and remote state locking.
+- Review an AWS plan for availability, blast radius, and cost before approval.
+- Connect CI validation to container build/scanning and gated Helm delivery.
+- Follow metrics, logs, and traces across a small service and local toolchain.
+- Distinguish configuration and local validation from a verified cloud deployment.
+
+## Future improvements
+
+- Add application-to-database integration only with a defined secret-access and migration design.
+- Add account-tested Terraform plans, policy checks, and module tests in a disposable AWS sandbox.
+- Add ALB access logs with a reviewed bucket policy and lifecycle, plus TLS/domain inputs for real public use.
+- Replace demo OTLP code with OpenTelemetry SDK instrumentation and histogram metrics.
+- Add durable Kubernetes storage, control-plane resilience, secrets management, image signing, and a protected release approval flow if the lab scope expands.
+
+## Interview questions
+
+See [docs/interview-guide.md](docs/interview-guide.md) for 30 questions and answers tied to the code in this repository.
+
+## Author
 
 **Padigundla Ganesh** — Cloud and DevOps engineering, Infrastructure as Code, Kubernetes, automation, and observability.
 
 - [GitHub](https://github.com/PADIGUNDLA)
 - [LinkedIn](https://www.linkedin.com/in/padigundla-ganesh-aab241258)
-
-## 📄 License
-
-This project is licensed under the MIT License. See [LICENSE](LICENSE).
+- [MIT License](LICENSE)

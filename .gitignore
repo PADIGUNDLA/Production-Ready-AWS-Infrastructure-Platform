@@ -4,6 +4,8 @@ app/coverage.out
 ci/jenkins/secrets/
 *.tfstate
 *.tfstate.*
+*.tfstate.backup
+.terraform.tfstate.lock.info
 *.tfplan
 crash.log
 crash.*.log
@@ -21,3 +23,8 @@ backend.hcl
 *.key
 *.secret
 secrets/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+ansible/*.retry
+ansible/**/*.retry

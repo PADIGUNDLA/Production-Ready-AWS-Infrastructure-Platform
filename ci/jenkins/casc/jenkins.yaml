@@ -1,5 +1,5 @@
 jenkins:
-  systemMessage: "Cloud Native DevOps Platform - protect this controller and its credentials."
+  systemMessage: "Production-Ready AWS Infrastructure Platform - protect this controller and its credentials."
   numExecutors: 2
   mode: NORMAL
   remotingSecurity:

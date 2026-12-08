@@ -1,6 +1,14 @@
 pipeline {
     agent any
 
+    parameters {
+        booleanParam(
+            name: 'RELEASE_AND_DEPLOY',
+            defaultValue: false,
+            description: 'On main only: publish the scanned image and deploy the Helm chart to the configured cluster.'
+        )
+    }
+
     options {
         timestamps()
         disableConcurrentBuilds()
@@ -44,18 +52,31 @@ pipeline {
         }
 
         stage('Push image') {
-            when { branch 'main' }
+            when {
+                allOf {
+                    branch 'main'
+                    expression { params.RELEASE_AND_DEPLOY }
+                }
+            }
             steps {
                 withCredentials([usernamePassword(credentialsId: 'dockerhub-credentials', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_TOKEN')]) {
-                    sh 'echo "$DOCKER_TOKEN" | docker login --username "$DOCKER_USER" --password-stdin'
-                    sh 'docker push "$DOCKERHUB_USERNAME/$IMAGE_NAME:$IMAGE_TAG"'
-                    sh 'docker logout'
+                    sh '''
+                      set +x
+                      trap 'docker logout >/dev/null 2>&1 || true' EXIT
+                      echo "$DOCKER_TOKEN" | docker login --username "$DOCKER_USER" --password-stdin
+                      docker push "$DOCKERHUB_USERNAME/$IMAGE_NAME:$IMAGE_TAG"
+                    '''
                 }
             }
         }
 
         stage('Deploy with Helm') {
-            when { branch 'main' }
+            when {
+                allOf {
+                    branch 'main'
+                    expression { params.RELEASE_AND_DEPLOY }
+                }
+            }
             steps {
                 sh '''
                   helm upgrade --install devops-dashboard ./helm/devops-dashboard \\

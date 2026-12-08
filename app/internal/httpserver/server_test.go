@@ -31,7 +31,7 @@ func TestMetricsEndpointAndRequestCounter(t *testing.T) {
 	if !strings.Contains(metricsResponse.Body.String(), "http_requests_total 1") {
 		t.Fatalf("metrics did not count the dashboard request: %s", metricsResponse.Body.String())
 	}
-	if !strings.Contains(page.Body.String(), "Cloud-Native DevOps Platform") {
+	if !strings.Contains(page.Body.String(), "Production-Ready AWS Infrastructure Platform") {
 		t.Fatal("dashboard response is missing its title")
 	}
 }
